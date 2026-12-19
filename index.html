@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" id="metaThemeColor" content="#0b0f17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="CarLog — 離線優先的個人單車加油、油耗追蹤、保養維修與日常開銷 PWA" />
+  <title>CarLog — 個人愛車開銷與保養</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('carlog_theme');
+        if (t === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+          var m = document.getElementById('metaThemeColor');
+          if (m) m.setAttribute('content', '#00898b');
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0f17'/%3E%3Cpath d='M16 36l4-10c1-2.5 3.5-4 6-4h12c2.5 0 5 1.5 6 4l4 10' fill='none' stroke='%2338bdf8' stroke-width='4' stroke-linecap='round'/%3E%3Crect x='13' y='35' width='38' height='12' rx='4' fill='%2338bdf8'/%3E%3Ccircle cx='22' cy='41' r='2.5' fill='%230b0f17'/%3E%3Ccircle cx='42' cy='41' r='2.5' fill='%230b0f17'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-icon" aria-hidden="true">🚗</div>
+        <div>
+          <h1 class="vehicle-title" id="headerVehicleName">我的愛車</h1>
+          <p class="vehicle-subtitle" id="headerVehiclePlate">ABC-1234 · 95 無鉛</p>
+        </div>
+      </div>
+      <!-- Sync Status Pill (DB / Sync State) -->
+      <button type="button" class="sync-status-pill" id="headerSyncStatus" data-sync-state="idle" title="點擊立即同步或前往設定">
+        <span class="sync-dot" aria-hidden="true"></span>
+        <span class="sync-label" id="headerSyncText">☁️ 未設定同步</span>
+      </button>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="app-main" id="appMain">
+      <!-- ==================== TAB 1: 總覽 ==================== -->
+      <section class="tab-view is-active" id="view-dashboard" data-tab="dashboard" aria-label="總覽">
+        <!-- Hero Stats -->
+        <div class="kpi-grid">
+          <article class="card kpi-card kpi-card--wide">
+            <div class="kpi-label">目前總里程</div>
+            <div class="kpi-value tabular-nums" id="kpiOdometer">0 <span class="kpi-unit">km</span></div>
+            <div class="kpi-sub">最後更新：<span id="kpiLastDate">尚無紀錄</span></div>
+          </article>
+
+          <article class="card kpi-card">
+            <div class="kpi-label">近 5 桶平均油耗</div>
+            <div class="kpi-value kpi-value--accent tabular-nums" id="kpiAvgFuel">-- <span class="kpi-unit">km/L</span></div>
+            <div class="kpi-sub" id="kpiCostPerKm">每公里成本 --</div>
+          </article>
+
+          <article class="card kpi-card">
+            <div class="kpi-label" id="kpiYearLabel">本年度累計開銷</div>
+            <div class="kpi-value tabular-nums" id="kpiYearTotal">NT$ 0</div>
+            <div class="kpi-split tabular-nums">
+              <span class="pill-mini pill-mini--fuel" id="kpiYearFuel">油資 $0</span>
+              <span class="pill-mini pill-mini--maint" id="kpiYearMaint">保養 $0</span>
+              <span class="pill-mini pill-mini--expense" id="kpiYearExpense">其他 $0</span>
+            </div>
+          </article>
+        </div>
+
+        <!-- Maintenance Reminders Dual Progress -->
+        <section class="section-block">
+          <div class="section-header">
+            <h2 class="section-title">保養週期進度</h2>
+            <button type="button" class="text-btn" data-nav-target="settings">管理規則 →</button>
+          </div>
+          <div class="reminder-list" id="dashboardReminders">
+            <!-- Rendered by app.js -->
+          </div>
+        </section>
+
+        <!-- Recent 3 Records -->
+        <section class="section-block">
+          <div class="section-header">
+            <h2 class="section-title">最近 3 筆紀錄</h2>
+            <button type="button" class="text-btn" data-nav-target="timeline">查看全部 →</button>
+          </div>
+          <div class="record-list" id="dashboardRecentList">
+            <!-- Rendered by app.js -->
+          </div>
+        </section>
+      </section>
+
+      <!-- ==================== TAB 2: 紀錄 ==================== -->
+      <section class="tab-view" id="view-timeline" data-tab="timeline" aria-label="紀錄">
+        <!-- Global Keyword Search Bar -->
+        <div class="timeline-search-wrap">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input
+            type="search"
+            class="timeline-search-input"
+            id="timelineSearchInput"
+            placeholder="搜尋工項、加油站、服務廠、分類或備註..."
+            autocomplete="off"
+          />
+          <button type="button" class="search-clear-btn" id="timelineSearchClear" aria-label="清除搜尋" hidden>✕</button>
+        </div>
+
+        <div class="filter-bar">
+          <div class="chip-group" role="tablist" aria-label="紀錄類型篩選">
+            <button type="button" class="chip is-active" data-filter-type="all">全部</button>
+            <button type="button" class="chip" data-filter-type="fuel">僅加油</button>
+            <button type="button" class="chip" data-filter-type="maintenance">僅保養維修</button>
+            <button type="button" class="chip" data-filter-type="expense">過路/洗車/其他</button>
+          </div>
+          <select class="year-select" id="timelineYearSelect" aria-label="年份篩選">
+            <option value="all" selected>全部年份</option>
+          </select>
+        </div>
+
+        <div class="timeline-summary" id="timelineSummary">共 0 筆紀錄</div>
+
+        <div class="record-list" id="timelineRecordList">
+          <!-- Rendered by app.js -->
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: 圖表 ==================== -->
+      <section class="tab-view" id="view-charts" data-tab="charts" aria-label="圖表">
+        <!-- Custom Date Range Picker -->
+        <article class="card report-range-card">
+          <div class="range-presets" role="tablist" aria-label="快捷日期區間">
+            <button type="button" class="chip" data-range-preset="3m">近 3 個月</button>
+            <button type="button" class="chip" data-range-preset="ytd">今年度</button>
+            <button type="button" class="chip is-active" data-range-preset="1y">近一年</button>
+            <button type="button" class="chip" data-range-preset="all">全部時間</button>
+          </div>
+          <div class="range-date-row">
+            <label class="range-date-field">
+              <span class="field-label">起始日期</span>
+              <input type="date" class="input input--compact" id="reportStartDate" />
+            </label>
+            <span class="range-sep" aria-hidden="true">～</span>
+            <label class="range-date-field">
+              <span class="field-label">結束日期</span>
+              <input type="date" class="input input--compact" id="reportEndDate" />
+            </label>
+          </div>
+          <div class="range-summary tabular-nums" id="reportRangeSummary">共 0 筆加油</div>
+        </article>
+
+        <!-- Fuel Habits Bento KPI Grid (2x2 + 1 Wide) -->
+        <div class="bento-grid" aria-label="加油習慣統計指標">
+          <!-- 1. 成本卡片（油資） -->
+          <article class="card bento-card">
+            <div class="bento-head">
+              <span class="bento-label">油資總成本</span>
+              <span class="bento-icon" aria-hidden="true">💰</span>
+            </div>
+            <div class="bento-main tabular-nums" id="bentoFuelCost">--</div>
+            <div class="bento-sub-grid tabular-nums">
+              <div class="bento-sub-item">
+                <span>每日平均</span>
+                <strong id="bentoDailyCost">--</strong>
+              </div>
+              <div class="bento-sub-item">
+                <span>每公里油資</span>
+                <strong id="bentoCostPerKm">--</strong>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2. 加油量卡片（容積） -->
+          <article class="card bento-card">
+            <div class="bento-head">
+              <span class="bento-label">加油總量</span>
+              <span class="bento-icon" aria-hidden="true">⛽</span>
+            </div>
+            <div class="bento-main tabular-nums" id="bentoTotalLiters">--</div>
+            <div class="bento-sub-grid tabular-nums">
+              <div class="bento-sub-item">
+                <span>每次平均</span>
+                <strong id="bentoAvgLiters">--</strong>
+              </div>
+              <div class="bento-sub-item">
+                <span>每日平均</span>
+                <strong id="bentoDailyLiters">--</strong>
+              </div>
+            </div>
+          </article>
+
+          <!-- 3. 平均油價卡片 -->
+          <article class="card bento-card">
+            <div class="bento-head">
+              <span class="bento-label">加權平均油價</span>
+              <span class="bento-icon" aria-hidden="true">🏷️</span>
+            </div>
+            <div class="bento-main tabular-nums" id="bentoAvgPrice">--</div>
+            <div class="bento-sub-grid tabular-nums">
+              <div class="bento-sub-item">
+                <span>最低單價</span>
+                <strong class="val-green" id="bentoMinPrice">--</strong>
+              </div>
+              <div class="bento-sub-item">
+                <span>最高單價</span>
+                <strong class="val-red" id="bentoMaxPrice">--</strong>
+              </div>
+            </div>
+          </article>
+
+          <!-- 4. 燃油效率卡片 -->
+          <article class="card bento-card">
+            <div class="bento-head">
+              <span class="bento-label">區間平均油耗</span>
+              <span class="bento-icon" aria-hidden="true">⚡</span>
+            </div>
+            <div class="bento-main bento-main--accent tabular-nums" id="bentoAvgEff">--</div>
+            <div class="bento-sub-grid tabular-nums">
+              <div class="bento-sub-item">
+                <span>最低油耗</span>
+                <strong class="val-red" id="bentoMinEff">--</strong>
+              </div>
+              <div class="bento-sub-item">
+                <span>最高油耗</span>
+                <strong class="val-green" id="bentoMaxEff">--</strong>
+              </div>
+            </div>
+          </article>
+
+          <!-- 5. 加油習慣洞察寬卡 -->
+          <article class="card bento-card bento-card--wide">
+            <div class="bento-head">
+              <span class="bento-label">加油習慣洞察</span>
+              <span class="bento-icon" aria-hidden="true">🧭</span>
+            </div>
+            <div class="insight-grid tabular-nums">
+              <div class="insight-item">
+                <span>平均加油間隔</span>
+                <strong id="bentoFillInterval">--</strong>
+              </div>
+              <div class="insight-item">
+                <span>平均加油頻率</span>
+                <strong id="bentoFillFreq">--</strong>
+              </div>
+              <div class="insight-item">
+                <span id="bentoRangeLabel">預估滿箱續航</span>
+                <strong id="bentoEstRange">--</strong>
+              </div>
+              <div class="insight-item">
+                <span>每月預估油資</span>
+                <strong id="bentoMonthlyCost">--</strong>
+              </div>
+            </div>
+            <div class="full-tank-box">
+              <div class="track-bar">
+                <div class="track-fill track-fill--sky" id="bentoFullTankBar" style="width: 0%"></div>
+              </div>
+              <p class="full-tank-caption tabular-nums" id="bentoFullTankText">
+                0 次加油中有 0 次為滿箱（0.0%）— 油耗以滿箱至下次滿箱計算
+              </p>
+            </div>
+          </article>
+        </div>
+
+        <article class="card chart-card">
+          <div class="chart-card-header">
+            <div>
+              <h2 class="section-title">區間油耗趨勢（km/L）</h2>
+              <p class="muted-text">僅繪製已加滿結算之有效區間，虛線為區間平均油耗</p>
+            </div>
+            <span class="chart-avg-badge tabular-nums" id="chartFuelAvgBadge">平均 --</span>
+          </div>
+          <div class="chart-canvas-wrap">
+            <canvas id="fuelTrendChart" aria-label="區間油耗趨勢折線圖"></canvas>
+            <div class="chart-empty-state" id="fuelChartEmpty" hidden>
+              此日期區間尚無已加滿結算的油耗數據<br />連續記錄兩次「加滿」加油即可繪製趨勢圖
+            </div>
+          </div>
+        </article>
+
+        <article class="card chart-card">
+          <div class="chart-card-header">
+            <div>
+              <h2 class="section-title">區間月開銷統計（NT$）</h2>
+              <p class="muted-text">油資 vs 保養維修 vs 其他開銷（過路/洗車/其他）</p>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap chart-canvas-wrap--tall">
+            <canvas id="monthlyCostChart" aria-label="區間月開銷堆疊長條圖"></canvas>
+            <div class="chart-empty-state" id="monthlyChartEmpty" hidden>
+              此日期區間尚無開銷紀錄<br />調整日期區間或新增紀錄後將自動統計
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ==================== TAB 4: 設定 ==================== -->
+      <section class="tab-view" id="view-settings" data-tab="settings" aria-label="設定">
+        <!-- Theme Selector (Dark / Drivvo Light) -->
+        <article class="card settings-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="section-title">🎨 調整主題</h2>
+              <p class="muted-text">切換深色護眼模式或清爽淺色主題（參考 Drivvo 配色）</p>
+            </div>
+          </div>
+          <div class="theme-picker-grid" id="themePickerGroup" role="radiogroup" aria-label="介面主題選擇">
+            <button type="button" class="theme-option is-active" data-theme-choice="dark" role="radio" aria-checked="true">
+              <div class="theme-swatch theme-swatch--dark" aria-hidden="true">
+                <span class="swatch-bar"></span>
+                <span class="swatch-card"></span>
+                <span class="swatch-dot"></span>
+              </div>
+              <div class="theme-option-text">
+                <strong>🌙 深色主題</strong>
+                <span>深邃夜藍・低光護眼</span>
+              </div>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="light" role="radio" aria-checked="false">
+              <div class="theme-swatch theme-swatch--light" aria-hidden="true">
+                <span class="swatch-bar"></span>
+                <span class="swatch-card"></span>
+                <span class="swatch-dot"></span>
+              </div>
+              <div class="theme-option-text">
+                <strong>☀️ 淺色主題</strong>
+                <span>青綠頂欄・清爽明亮</span>
+              </div>
+            </button>
+          </div>
+        </article>
+
+        <!-- Multi-Device Cloud Bidirectional Sync -->
+        <article class="card settings-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="section-title">多裝置雲端雙向同步</h2>
+              <p class="muted-text">Last-Write-Wins 自動合併 · 上次同步：<span id="lastSyncText">尚未同步</span></p>
+            </div>
+          </div>
+
+          <div class="btn-stack">
+            <button type="button" class="btn btn--primary" id="syncNowBtn">
+              🔄 立即雙向同步
+            </button>
+          </div>
+
+          <div class="pairing-box">
+            <div class="pairing-header">
+              <span class="pairing-title">跨裝置配對碼</span>
+              <span class="muted-inline">一鍵轉移 GAS 網址與密鑰</span>
+            </div>
+            <input type="text" class="input pairing-input" id="pairingCodeInput" placeholder="貼上其他裝置的配對碼，或點下方複製" />
+            <div class="btn-row-2">
+              <button type="button" class="btn btn--secondary" id="copyPairingBtn">
+                📋 複製配對碼
+              </button>
+              <button type="button" class="btn btn--secondary" id="pastePairingBtn">
+                📥 貼上配對碼
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Excel Export / Template / Import -->
+        <article class="card settings-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="section-title">Excel 報表匯出與範本匯入</h2>
+              <p class="muted-text">4 工作表（加油明細、保養維修、其他開銷、年度統計）</p>
+            </div>
+          </div>
+          <div class="btn-stack">
+            <button type="button" class="btn btn--emerald" id="exportExcelBtn">
+              📊 匯出 Excel (.xlsx) 並分享至雲端硬碟
+            </button>
+            <div class="btn-row-2">
+              <button type="button" class="btn btn--secondary" id="downloadTemplateBtn">
+                📄 下載範本
+              </button>
+              <button type="button" class="btn btn--secondary" id="importExcelBtn">
+                📥 匯入 Excel
+              </button>
+            </div>
+            <input type="file" id="importExcelInput" accept=".xlsx,.xls,.csv" hidden />
+          </div>
+        </article>
+
+        <!-- Local JSON Export / Dual-Mode Import -->
+        <article class="card settings-card">
+          <div class="card-head-row">
+            <div>
+              <h2 class="section-title">本機 JSON 備份與還原</h2>
+              <p class="muted-text">支援「合併匯入（保留現有資料）」與「完全覆蓋」雙模式</p>
+            </div>
+          </div>
+
+          <div class="segmented-control segmented-control--compact" role="radiogroup" aria-label="JSON 匯入模式">
+            <label class="segment-option">
+              <input type="radio" name="jsonImportMode" value="merge" checked />
+              <span>合併匯入（推薦）</span>
+            </label>
+            <label class="segment-option">
+              <input type="radio" name="jsonImportMode" value="overwrite" />
+              <span>完全覆蓋</span>
+            </label>
+          </div>
+
+          <div class="btn-row-2 btn-row-spaced">
+            <button type="button" class="btn btn--secondary" id="exportJsonBtn">
+              📤 匯出 JSON
+            </button>
+            <button type="button" class="btn btn--secondary" id="importJsonBtn">
+              📥 匯入 JSON
+            </button>
+          </div>
+          <input type="file" id="importJsonInput" accept=".json" hidden />
+        </article>
+
+        <!-- Vehicle & GAS Settings -->
+        <article class="card settings-card">
+          <h2 class="section-title">車輛與雲端連線設定</h2>
+          <form class="form-stack" id="settingsForm">
+            <div class="form-grid-2">
+              <label class="field">
+                <span class="field-label">車輛名稱</span>
+                <input type="text" class="input" id="settingVehicleName" value="我的愛車" placeholder="例：我的愛車" />
+              </label>
+              <label class="field">
+                <span class="field-label">車牌號碼（選填）</span>
+                <input type="text" class="input" id="settingPlate" value="ABC-1234" placeholder="例：ABC-1234" />
+              </label>
+            </div>
+
+            <div class="form-grid-2">
+              <label class="field">
+                <span class="field-label">預設油品</span>
+                <select class="input" id="settingDefaultFuel">
+                  <option value="92">92 無鉛</option>
+                  <option value="95" selected>95 無鉛</option>
+                  <option value="98">98 無鉛</option>
+                  <option value="柴油">超級柴油</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">油箱容量 L（選填）</span>
+                <input type="number" inputmode="decimal" step="0.5" min="1" class="input tabular-nums" id="settingTankCapacity" placeholder="例：50" />
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label">GAS Web App URL</span>
+              <input type="url" class="input" id="settingGasUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+            </label>
+
+            <label class="field">
+              <span class="field-label">GAS 存取密鑰（Token）</span>
+              <input type="password" class="input" id="settingGasToken" placeholder="自訂簡易存取密鑰" />
+            </label>
+
+            <button type="submit" class="btn btn--primary">儲存設定</button>
+          </form>
+        </article>
+
+        <!-- Reminder Rules Management -->
+        <article class="card settings-card">
+          <div class="card-head-row">
+            <h2 class="section-title">保養提醒規則管理</h2>
+            <button type="button" class="btn-chip" id="addReminderRuleBtn">+ 新增規則</button>
+          </div>
+          <div class="rule-list" id="settingsReminderRules">
+            <!-- Rendered by app.js -->
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- FAB Backdrop -->
+    <div class="fab-backdrop" id="fabBackdrop" hidden></div>
+
+    <!-- FAB & 2x3 Rounded Grid Menu (Thumb Hot-Zone) -->
+    <div class="fab-container" id="fabContainer">
+      <div class="fab-grid-menu" id="fabMenu" role="menu" aria-label="快捷記帳分類" hidden>
+        <button type="button" class="fab-grid-item fab-grid-item--fuel" data-fab-action="fuel" role="menuitem">
+          <span class="fab-grid-icon" aria-hidden="true">⛽</span>
+          <span class="fab-grid-label">加油</span>
+        </button>
+        <button type="button" class="fab-grid-item fab-grid-item--expense" data-fab-action="toll" role="menuitem">
+          <span class="fab-grid-icon" aria-hidden="true">🛣️</span>
+          <span class="fab-grid-label">過路費</span>
+        </button>
+        <button type="button" class="fab-grid-item fab-grid-item--periodic" data-fab-action="periodic" role="menuitem">
+          <span class="fab-grid-icon" aria-hidden="true">🔧</span>
+          <span class="fab-grid-label">保養</span>
+        </button>
+        <button type="button" class="fab-grid-item fab-grid-item--repair" data-fab-action="repair" role="menuitem">
+          <span class="fab-grid-icon" aria-hidden="true">🛠️</span>
+          <span class="fab-grid-label">維修</span>
+        </button>
+        <button type="button" class="fab-grid-item fab-grid-item--expense" data-fab-action="wash" role="menuitem">
+          <span class="fab-grid-icon" aria-hidden="true">🧼</span>
+          <span class="fab-grid-label">洗車</span>
+        </button>
+        <button type="button" class="fab-grid-item fab-grid-item--expense" data-fab-action="other" role="menuitem">
+          <span class="fab-grid-icon" aria-hidden="true">📦</span>
+          <span class="fab-grid-label">其他</span>
+        </button>
+      </div>
+
+      <button type="button" class="fab-main" id="fabToggleBtn" aria-label="新增紀錄" aria-expanded="false">
+        <span class="fab-plus" aria-hidden="true">+</span>
+      </button>
+    </div>
+
+    <!-- Bottom Navigation Bar (4 Tabs) -->
+    <nav class="bottom-nav" aria-label="主要導覽">
+      <button type="button" class="nav-item is-active" data-tab="dashboard" aria-current="page">
+        <span class="nav-icon" aria-hidden="true">🏠</span>
+        <span class="nav-label">總覽</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="timeline">
+        <span class="nav-icon" aria-hidden="true">🧾</span>
+        <span class="nav-label">紀錄</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="charts">
+        <span class="nav-icon" aria-hidden="true">📈</span>
+        <span class="nav-label">圖表</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="settings">
+        <span class="nav-icon" aria-hidden="true">⚙️</span>
+        <span class="nav-label">設定</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODAL 1: 記加油 ==================== -->
+  <div class="modal-overlay" id="fuelModal" role="dialog" aria-modal="true" aria-labelledby="fuelModalTitle" hidden>
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 class="modal-title" id="fuelModalTitle">⛽ 記加油</h2>
+        <button type="button" class="icon-close" data-close-modal="fuelModal" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="odometer-hint" id="fuelOdometerHint">
+        上次最高里程：<strong class="tabular-nums">尚無紀錄</strong>
+      </div>
+
+      <form class="form-stack modal-body" id="fuelForm">
+        <div class="form-grid-2">
+          <label class="field">
+            <span class="field-label">日期</span>
+            <input type="date" class="input" id="fuelDate" required />
+          </label>
+          <label class="field">
+            <span class="field-label">當下總里程 (km)</span>
+            <input type="number" inputmode="numeric" min="1" class="input tabular-nums" id="fuelOdometer" placeholder="請輸入總里程" required />
+          </label>
+        </div>
+
+        <!-- Odometer Backfill Warning -->
+        <div class="odo-warning-box" id="fuelOdoWarnBox" hidden>
+          <p class="odo-warning-text" id="fuelOdoWarnText"></p>
+          <label class="checkbox-item">
+            <input type="checkbox" id="fuelBackfillConfirm" />
+            <span>確認為補登歷史紀錄（仍要儲存）</span>
+          </label>
+        </div>
+
+        <!-- 順序：總金額 ($) → 公升數 (L) → 單價 ($/L) 自動換算 -->
+        <div class="form-grid-3">
+          <label class="field">
+            <span class="field-label">總金額 ($)</span>
+            <input type="number" inputmode="decimal" step="1" class="input tabular-nums" id="fuelTotalCost" placeholder="1070" required />
+          </label>
+          <label class="field">
+            <span class="field-label">公升數 (L)</span>
+            <input type="number" inputmode="decimal" step="0.01" class="input tabular-nums" id="fuelLiters" placeholder="34.52" required />
+          </label>
+          <label class="field">
+            <span class="field-label">單價 ($/L)</span>
+            <input type="number" inputmode="decimal" step="0.01" class="input tabular-nums" id="fuelUnitPrice" placeholder="自動換算" required />
+          </label>
+        </div>
+
+        <div class="form-grid-2 align-center">
+          <label class="field">
+            <span class="field-label">油品</span>
+            <select class="input" id="fuelType">
+              <option value="92">92 無鉛</option>
+              <option value="95" selected>95 無鉛</option>
+              <option value="98">98 無鉛</option>
+              <option value="柴油">超級柴油</option>
+            </select>
+          </label>
+
+          <label class="toggle-card">
+            <span class="toggle-text">
+              <strong>本次有加滿</strong>
+              <small>用於結算真實油耗</small>
+            </span>
+            <input type="checkbox" class="toggle-input" id="fuelIsFullTank" checked />
+            <span class="toggle-track" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label">加油站名稱（選填）</span>
+          <input type="text" class="input" id="fuelStation" placeholder="例：中油直營站" />
+        </label>
+
+        <label class="field">
+          <span class="field-label">備註（選填）</span>
+          <input type="text" class="input" id="fuelNote" placeholder="例：高速居多、自助加油折扣" />
+        </label>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn--ghost" data-close-modal="fuelModal">取消</button>
+          <button type="submit" class="btn btn--fuel">儲存加油紀錄</button>
+        </div>
+        <button type="button" class="btn btn--danger-outline" id="deleteFuelBtn" hidden>🗑️ 刪除此筆加油紀錄</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: 記保養/維修 ==================== -->
+  <div class="modal-overlay" id="maintModal" role="dialog" aria-modal="true" aria-labelledby="maintModalTitle" hidden>
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 class="modal-title" id="maintModalTitle">🔧 記保養 / 維修</h2>
+        <button type="button" class="icon-close" data-close-modal="maintModal" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="odometer-hint" id="maintOdometerHint">
+        上次最高里程：<strong class="tabular-nums">尚無紀錄</strong>
+      </div>
+
+      <div class="ai-review-banner" id="maintAiReviewBanner" role="status" hidden>
+        ✨ AI 已自動帶入工單內容，請核對日期、里程與實付金額後再按儲存
+      </div>
+
+      <form class="form-stack modal-body" id="maintForm">
+        <!-- Type Segmented Control -->
+        <div class="segmented-control" role="radiogroup" aria-label="保養類型">
+          <label class="segment-option">
+            <input type="radio" name="maintType" value="periodic" checked />
+            <span>定期保養</span>
+          </label>
+          <label class="segment-option">
+            <input type="radio" name="maintType" value="repair" />
+            <span>故障維修 / 零件</span>
+          </label>
+        </div>
+
+        <!-- Quick Maintenance Packages (小保養 / 中保養 / 大保養) -->
+        <div class="package-section" id="maintPackageSection">
+          <div class="field-label">快捷保養套餐（一鍵展開工項）</div>
+          <div class="package-btn-grid">
+            <button type="button" class="package-btn" data-package="small">
+              <strong>小保養</strong>
+              <span>機油・芯・墊片</span>
+            </button>
+            <button type="button" class="package-btn" data-package="medium">
+              <strong>中保養</strong>
+              <span>含空濾・冷氣濾網</span>
+            </button>
+            <button type="button" class="package-btn" data-package="large">
+              <strong>大保養</strong>
+              <span>含煞車・變速箱油</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span class="field-label">日期</span>
+            <input type="date" class="input" id="maintDate" required />
+          </label>
+          <label class="field">
+            <span class="field-label">進廠里程 (km)</span>
+            <input type="number" inputmode="numeric" min="1" class="input tabular-nums" id="maintOdometer" placeholder="請輸入進廠里程" required />
+          </label>
+        </div>
+
+        <!-- Odometer Backfill Warning -->
+        <div class="odo-warning-box" id="maintOdoWarnBox" hidden>
+          <p class="odo-warning-text" id="maintOdoWarnText"></p>
+          <label class="checkbox-item">
+            <input type="checkbox" id="maintBackfillConfirm" />
+            <span>確認為補登歷史紀錄（仍要儲存）</span>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span class="field-label">分類</span>
+            <select class="input" id="maintCategory">
+              <option value="定期保養">定期保養</option>
+              <option value="輪胎">輪胎</option>
+              <option value="電瓶">電瓶</option>
+              <option value="煞車系統">煞車系統</option>
+              <option value="冷氣/電機">冷氣/電機</option>
+              <option value="鈑烤/美容">鈑烤/美容</option>
+              <option value="其他">其他</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">服務廠 / 車行（選填）</span>
+            <input type="text" class="input" id="maintShop" placeholder="例：原廠服務廠" />
+          </label>
+        </div>
+
+        <!-- Dynamic Work Items List -->
+        <div class="work-items-box">
+          <div class="work-items-header">
+            <span class="field-label">施工工項明細（單價可留空）</span>
+            <span class="work-items-subtotal tabular-nums" id="maintItemsSubtotal"></span>
+          </div>
+          <div class="work-items-list" id="maintItemsList">
+            <!-- Rendered dynamically by app.js -->
+          </div>
+          <button type="button" class="btn-add-item" id="addMaintItemBtn">
+            + 新增工項
+          </button>
+        </div>
+
+        <!-- Flexible Total Cost -->
+        <label class="field">
+          <div class="field-label-row">
+            <span class="field-label">實付總金額 ($)</span>
+            <span class="field-hint" id="maintTotalHint">工項填單價將自動加總，可手動微調折扣</span>
+          </div>
+          <input type="number" inputmode="decimal" step="1" class="input input--total tabular-nums" id="maintTotalCost" placeholder="3200" required />
+        </label>
+
+        <!-- Photo Upload (Max 3, Canvas Compressed 1280px / JPEG 0.72) + M5 AI Parse Button -->
+        <div class="photo-upload-box">
+          <div class="work-items-header">
+            <span class="field-label">📷 上傳工單 / 檢查表照片</span>
+            <span class="muted-inline tabular-nums" id="maintPhotoCount">0 / 3 張</span>
+          </div>
+          <input type="file" id="maintPhotoInput" accept="image/*" multiple hidden />
+          <div class="photo-upload-body">
+            <div class="photo-preview-grid" id="maintPhotoGrid">
+              <!-- Thumbnails + Add button rendered by app.js -->
+            </div>
+            <button
+              type="button"
+              class="btn-ai-parse"
+              id="aiParseReceiptBtn"
+              aria-disabled="true"
+            >
+              <span class="btn-ai-title" id="aiParseBtnTitle">✨ AI 辨識工單</span>
+              <span class="btn-ai-sub" id="aiParseBtnSub">拍照後自動填表核對</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Health Check Quick Tags + Note -->
+        <div class="field">
+          <span class="field-label">備註或健檢建議（選填）</span>
+          <div class="quick-tags-row" id="maintQuickTags">
+            <button type="button" class="quick-tag-btn" data-quick-note="電瓶建議更換">+電瓶建議更換</button>
+            <button type="button" class="quick-tag-btn" data-quick-note="胎紋留意">+胎紋留意</button>
+            <button type="button" class="quick-tag-btn" data-quick-note="來令片留意">+來令片留意</button>
+          </div>
+          <textarea rows="2" class="input input--textarea" id="maintNote" placeholder="例：技師建議下次檢查後輪來令片"></textarea>
+        </div>
+
+        <!-- Auto-reset Reminders (visible for periodic) -->
+        <div class="reset-reminders-box" id="maintResetBox">
+          <div class="reset-reminders-title">同步重設以下保養提醒：</div>
+          <div class="checkbox-list" id="maintReminderCheckboxes">
+            <!-- Rendered by app.js -->
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn--ghost" data-close-modal="maintModal">取消</button>
+          <button type="submit" class="btn btn--primary">儲存保養紀錄</button>
+        </div>
+        <button type="button" class="btn btn--danger-outline" id="deleteMaintBtn" hidden>🗑️ 刪除此筆保養/維修紀錄</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: 記過路費 / 洗車 / 其他 ==================== -->
+  <div class="modal-overlay" id="expenseModal" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle" hidden>
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 class="modal-title" id="expenseModalTitle">🛣️ 記日常開銷</h2>
+        <button type="button" class="icon-close" data-close-modal="expenseModal" aria-label="關閉">✕</button>
+      </div>
+
+      <form class="form-stack modal-body" id="expenseForm">
+        <!-- Category Segmented Control -->
+        <div class="segmented-control segmented-control--3" role="radiogroup" aria-label="開銷分類">
+          <label class="segment-option">
+            <input type="radio" name="expenseCategory" value="toll" checked />
+            <span>🛣️ 過路費</span>
+          </label>
+          <label class="segment-option">
+            <input type="radio" name="expenseCategory" value="wash" />
+            <span>🧼 洗車</span>
+          </label>
+          <label class="segment-option">
+            <input type="radio" name="expenseCategory" value="other" />
+            <span>📦 其他</span>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span class="field-label">日期</span>
+            <input type="date" class="input" id="expenseDate" required />
+          </label>
+          <label class="field">
+            <span class="field-label">金額 ($)</span>
+            <input type="number" inputmode="decimal" step="1" class="input tabular-nums" id="expenseTotalCost" placeholder="400" required />
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label">項目 / 備註（選填）</span>
+          <input type="text" class="input" id="expenseNote" placeholder="可留空，例：eTag 國道儲值、自助洗車投幣" />
+        </label>
+
+        <label class="field">
+          <span class="field-label">當下里程 km（選填）</span>
+          <input type="number" inputmode="numeric" class="input tabular-nums" id="expenseOdometer" placeholder="可留空" />
+        </label>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn--ghost" data-close-modal="expenseModal">取消</button>
+          <button type="submit" class="btn btn--expense">儲存開銷紀錄</button>
+        </div>
+        <button type="button" class="btn btn--danger-outline" id="deleteExpenseBtn" hidden>🗑️ 刪除此筆開銷紀錄</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: 保養提醒規則管理 ==================== -->
+  <div class="modal-overlay" id="reminderModal" role="dialog" aria-modal="true" aria-labelledby="reminderModalTitle" hidden>
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 class="modal-title" id="reminderModalTitle">🔔 新增保養提醒規則</h2>
+        <button type="button" class="icon-close" data-close-modal="reminderModal" aria-label="關閉">✕</button>
+      </div>
+
+      <form class="form-stack modal-body" id="reminderForm">
+        <label class="field">
+          <span class="field-label">提醒項目名稱</span>
+          <input type="text" class="input" id="reminderTitle" placeholder="例：更換機油與機油芯" required />
+        </label>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span class="field-label">里程間隔 km（0 = 不限）</span>
+            <input type="number" inputmode="numeric" min="0" class="input tabular-nums" id="reminderIntervalKm" placeholder="5000" required />
+          </label>
+          <label class="field">
+            <span class="field-label">天數間隔（0 = 不限）</span>
+            <input type="number" inputmode="numeric" min="0" class="input tabular-nums" id="reminderIntervalDays" placeholder="180" required />
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span class="field-label">上次完成里程 (km)</span>
+            <input type="number" inputmode="numeric" min="0" class="input tabular-nums" id="reminderLastOdo" placeholder="0" required />
+          </label>
+          <label class="field">
+            <span class="field-label">上次完成日期</span>
+            <input type="date" class="input" id="reminderLastDate" required />
+          </label>
+        </div>
+
+        <label class="toggle-card">
+          <span class="toggle-text">
+            <strong>啟用此保養提醒</strong>
+            <small>停用後將不會顯示於總覽進度條</small>
+          </span>
+          <input type="checkbox" class="toggle-input" id="reminderIsActive" checked />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </label>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn--ghost" data-close-modal="reminderModal">取消</button>
+          <button type="submit" class="btn btn--primary">儲存提醒規則</button>
+        </div>
+        <button type="button" class="btn btn--danger-outline" id="deleteReminderBtn" hidden>🗑️ 刪除此提醒規則</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://unpkg.com/dexie@4/dist/dexie.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="./db.js"></script>
+  <script src="./export_sync.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Prevent accidental publishing of Google Apps Script backend files
+gas/
+*.gs
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
