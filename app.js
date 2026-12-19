@@ -2345,17 +2345,27 @@
 
     if (exportExcelBtn) {
       exportExcelBtn.addEventListener('click', async () => {
+        if (exportExcelBtn.disabled) return;
+        const originalText = exportExcelBtn.textContent;
+        exportExcelBtn.disabled = true;
+        exportExcelBtn.textContent = '⏳ 正在產生並上傳 Excel...';
+
         try {
           const result = await ExportSync.exportToExcel();
-          if (result.method === 'share') {
-            showToast(`已喚起分享面板：${result.filename}`);
+          if (result.method === 'drive') {
+            showToast(`☁️ 已存入 Google 雲端硬碟：CarLog_Backups/${result.filename}`);
+          } else if (result.method === 'download_fallback') {
+            showToast(`雲端上傳失敗（${result.error}），已改下載本機：${result.filename}`);
           } else if (result.method === 'download') {
-            showToast(`已下載報表：${result.filename}`);
+            const hint = result.reason === 'offline' ? '離線模式' : '未設定 GAS';
+            showToast(`${hint}，已下載本機報表：${result.filename}`);
           }
-          // result.method === 'cancelled' (AbortError) 靜默處理不報錯
         } catch (err) {
           console.error('Excel 匯出失敗：', err);
           showToast(err.message || 'Excel 匯出失敗，請稍後再試');
+        } finally {
+          exportExcelBtn.disabled = false;
+          exportExcelBtn.textContent = originalText;
         }
       });
     }

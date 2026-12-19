@@ -302,26 +302,52 @@
 
     const filename = `CarLog_${getTodayStamp()}.xlsx`;
     const arrayBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    const file = new File([arrayBuffer], filename, { type: XLSX_MIME });
 
-    // Android 優先使用 Web Share API 喚起系統分享面板存入 Google 雲端硬碟
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    // 優先透過 GAS 直傳至 Google 雲端硬碟 CarLog_Backups/
+    const settings = await DB.getSettings();
+    const gasUrl = String(settings.gasUrl || '').trim();
+    const gasToken = String(settings.gasToken || '').trim();
+
+    if (navigator.onLine && gasUrl && gasToken) {
       try {
-        await navigator.share({
-          files: [file],
-          title: '車輛開銷報表'
-        });
-        return { method: 'share', filename };
-      } catch (err) {
-        if (err && err.name === 'AbortError') {
-          return { method: 'cancelled', filename };
+        const bytes = new Uint8Array(arrayBuffer);
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
         }
-        // 其他分享錯誤則降級直接下載
+        const base64Data = btoa(binary);
+
+        const res = await callGasApi(
+          gasUrl,
+          gasToken,
+          'upload_excel',
+          { fileName: filename, base64Data },
+          30000
+        );
+        return {
+          method: 'drive',
+          filename: (res && res.fileName) || filename,
+          fileUrl: (res && res.fileUrl) || ''
+        };
+      } catch (err) {
+        // 雲端上傳失敗時自動降級本機下載，確保使用者仍能取得報表
+        XLSX.writeFile(wb, filename);
+        return {
+          method: 'download_fallback',
+          filename,
+          error: (err && err.message) || '雲端上傳失敗'
+        };
       }
     }
 
+    // 未設定 GAS 或離線時，直接下載至本機
     XLSX.writeFile(wb, filename);
-    return { method: 'download', filename };
+    return {
+      method: 'download',
+      filename,
+      reason: !navigator.onLine ? 'offline' : 'no_gas'
+    };
   }
 
   // =========================================================================
