@@ -212,7 +212,7 @@
       date: payload.date,
       odometer: Number(payload.odometer),
       totalCost: Number(payload.totalCost),
-      liters: Number(Number(payload.liters).toFixed(2)),
+      liters: Number(Number(payload.liters).toFixed(3)),
       unitPrice: Number(Number(payload.unitPrice).toFixed(2)),
       isFullTank: Boolean(payload.isFullTank),
       fuelType: payload.fuelType || '95',

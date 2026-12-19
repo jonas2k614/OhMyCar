@@ -26,7 +26,7 @@ car-log-pwa/
 ├── export_sync.js      # SheetJS 4 工作表 Excel 匯出/範本匯入、JSON 雙模式匯入/匯出、GAS 雙向同步
 ├── app.js              # UI 渲染、事件綁定、Chart.js 圖表繪製、表單連動與背景同步排程
 ├── manifest.json       # PWA 安裝設定（名稱、圖示、standalone 全螢幕）
-├── sw.js               # Service Worker 離線快取策略
+├── sw.js               # Service Worker 分流式快取策略（本站 2s 逾時網路優先 + CDN/圖片快取優先）
 └── gas/
     └── Code.gs         # 部署於個人 Google 帳號的 Apps Script Last-Write-Wins 雙向同步腳本
 ```

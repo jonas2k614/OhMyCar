@@ -731,38 +731,70 @@ button {
 }
 
 .month-stream {
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-left: 14px;
 }
 
-.month-stream::before {
+.timeline-row {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+.record-date-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.month-stream .record-date-col::after {
   content: "";
   position: absolute;
-  left: 4px;
-  top: 10px;
-  bottom: 10px;
+  top: 56px;
+  bottom: -12px;
+  left: 50%;
+  transform: translateX(-50%);
   width: 2px;
   border-radius: 2px;
-  background: linear-gradient(180deg, rgba(56, 189, 248, 0.45), rgba(148, 163, 184, 0.14));
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.42), rgba(148, 163, 184, 0.16));
 }
 
-.month-stream .record-card {
+.month-stream .timeline-row:last-child .record-date-col::after {
+  display: none;
+}
+
+.record-date-badge {
+  width: 54px;
+  min-height: 54px;
+  padding: 6px 4px;
+  border-radius: 14px;
+  background: #162033;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   position: relative;
+  z-index: 1;
 }
 
-.month-stream .record-card::before {
-  content: "";
-  position: absolute;
-  left: -13px;
-  top: 22px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--bg-canvas);
-  border: 2px solid var(--accent-sky);
+.record-date-md {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.record-date-week {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--accent-sky);
 }
 
 .filter-bar {
@@ -2302,13 +2334,17 @@ html[data-theme="light"] body {
   box-shadow: var(--shadow-card);
 }
 
-[data-theme="light"] .month-stream::before {
-  background: linear-gradient(180deg, #475569, rgba(148, 163, 184, 0.35));
+[data-theme="light"] .month-stream .record-date-col::after {
+  background: linear-gradient(180deg, rgba(0, 137, 139, 0.35), rgba(148, 163, 184, 0.25));
 }
 
-[data-theme="light"] .month-stream .record-card::before {
-  background: #ffffff;
-  border-color: #00898b;
+[data-theme="light"] .record-date-badge {
+  background: #f0fdfa;
+  border-color: rgba(0, 137, 139, 0.28);
+}
+
+[data-theme="light"] .record-date-week {
+  color: #00898b;
 }
 
 /* Bento KPI Drivvo Amber Accent & Insight Card */

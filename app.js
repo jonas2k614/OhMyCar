@@ -179,6 +179,19 @@
     return isoStr ? String(isoStr).replace(/-/g, '/') : '';
   }
 
+  const WEEKDAY_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+
+  function formatDateBadgeParts(isoStr) {
+    if (!isoStr || !/^\d{4}-\d{2}-\d{2}/.test(isoStr)) {
+      return { md: '--/--', weekday: '' };
+    }
+    const [y, m, d] = isoStr.slice(0, 10).split('-').map(Number);
+    const dt = new Date(y, (m || 1) - 1, d || 1);
+    const md = `${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
+    const weekday = Number.isNaN(dt.getTime()) ? '' : WEEKDAY_ZH[dt.getDay()];
+    return { md, weekday };
+  }
+
   function toLocalISO(dateObj) {
     const y = dateObj.getFullYear();
     const m = String(dateObj.getMonth() + 1).padStart(2, '0');
@@ -774,6 +787,16 @@
   }
 
   function renderRecordCard(record) {
+    const { md, weekday } = formatDateBadgeParts(record.date);
+    const dateColHtml = `
+      <div class="record-date-col" aria-label="${escapeHtml(record.date || '')}">
+        <div class="record-date-badge tabular-nums">
+          <span class="record-date-md">${md}</span>
+          ${weekday ? `<span class="record-date-week">${weekday}</span>` : ''}
+        </div>
+      </div>
+    `;
+
     if (record.kind === 'fuel') {
       let effTag = `<span class="tag">油耗 --</span>`;
       if (record.efficiencyStatus === 'settled' && record.fuelEfficiency !== null) {
@@ -783,25 +806,26 @@
       }
 
       return `
-        <button type="button" class="record-card" data-record-kind="fuel" data-record-uuid="${record.uuid}">
-          <div class="record-icon record-icon--fuel" aria-hidden="true">⛽</div>
-          <div class="record-body">
-            <div class="record-row-top">
-              <span class="record-title">加 ${escapeHtml(formatFuelLabel(record.fuelType))} · ${Number(record.liters).toFixed(2)} L</span>
-              <span class="record-cost tabular-nums">NT$ ${formatNum(record.totalCost)}</span>
+        <div class="timeline-row">
+          ${dateColHtml}
+          <button type="button" class="record-card" data-record-kind="fuel" data-record-uuid="${record.uuid}">
+            <div class="record-icon record-icon--fuel" aria-hidden="true">⛽</div>
+            <div class="record-body">
+              <div class="record-row-top">
+                <span class="record-title">${escapeHtml(formatFuelLabel(record.fuelType))} · ${Number(record.liters).toFixed(3)} L</span>
+                <span class="record-cost tabular-nums">NT$ ${formatNum(record.totalCost)}</span>
+              </div>
+              <div class="record-meta tabular-nums">
+                <span>${formatNum(record.odometer)} km</span>
+                <span>$${Number(record.unitPrice).toFixed(2)}/L</span>
+              </div>
+              <div class="record-tags">
+                ${effTag}
+                ${record.isFullTank ? '<span class="tag">加滿</span>' : '<span class="tag">未加滿</span>'}
+              </div>
             </div>
-            <div class="record-meta tabular-nums">
-              <span>${record.date}</span>
-              <span>${formatNum(record.odometer)} km</span>
-              ${record.station ? `<span>${escapeHtml(record.station)}</span>` : ''}
-            </div>
-            <div class="record-tags">
-              ${effTag}
-              <span class="tag tabular-nums">$${Number(record.unitPrice).toFixed(2)}/L</span>
-              ${record.isFullTank ? '<span class="tag">加滿</span>' : '<span class="tag">未加滿</span>'}
-            </div>
-          </div>
-        </button>
+          </button>
+        </div>
       `;
     }
 
@@ -823,46 +847,50 @@
           : '';
 
       return `
-        <button type="button" class="record-card" data-record-kind="maintenance" data-record-uuid="${record.uuid}">
-          <div class="record-icon record-icon--maint" aria-hidden="true">${icon}</div>
-          <div class="record-body">
-            <div class="record-row-top">
-              <span class="record-title">${itemsText}</span>
-              <span class="record-cost tabular-nums">NT$ ${formatNum(record.totalCost)}</span>
+        <div class="timeline-row">
+          ${dateColHtml}
+          <button type="button" class="record-card" data-record-kind="maintenance" data-record-uuid="${record.uuid}">
+            <div class="record-icon record-icon--maint" aria-hidden="true">${icon}</div>
+            <div class="record-body">
+              <div class="record-row-top">
+                <span class="record-title">${itemsText}</span>
+                <span class="record-cost tabular-nums">NT$ ${formatNum(record.totalCost)}</span>
+              </div>
+              <div class="record-meta tabular-nums">
+                <span>${formatNum(record.odometer)} km</span>
+                ${record.shop ? `<span>${escapeHtml(record.shop)}</span>` : ''}
+              </div>
+              <div class="record-tags">
+                ${typeBadge}
+                ${categoryTag}
+                ${photoTag}
+              </div>
             </div>
-            <div class="record-meta tabular-nums">
-              <span>${record.date}</span>
-              <span>${formatNum(record.odometer)} km</span>
-              ${record.shop ? `<span>${escapeHtml(record.shop)}</span>` : ''}
-            </div>
-            <div class="record-tags">
-              ${typeBadge}
-              ${categoryTag}
-              ${photoTag}
-            </div>
-          </div>
-        </button>
+          </button>
+        </div>
       `;
     }
 
     const meta = EXPENSE_META[record.category] || EXPENSE_META.other;
     return `
-      <button type="button" class="record-card" data-record-kind="expense" data-record-uuid="${record.uuid}">
-        <div class="record-icon record-icon--expense" aria-hidden="true">${meta.icon}</div>
-        <div class="record-body">
-          <div class="record-row-top">
-            <span class="record-title">${escapeHtml(record.note || meta.label)}</span>
-            <span class="record-cost tabular-nums">NT$ ${formatNum(record.totalCost)}</span>
+      <div class="timeline-row">
+        ${dateColHtml}
+        <button type="button" class="record-card" data-record-kind="expense" data-record-uuid="${record.uuid}">
+          <div class="record-icon record-icon--expense" aria-hidden="true">${meta.icon}</div>
+          <div class="record-body">
+            <div class="record-row-top">
+              <span class="record-title">${escapeHtml(record.note || meta.label)}</span>
+              <span class="record-cost tabular-nums">NT$ ${formatNum(record.totalCost)}</span>
+            </div>
+            <div class="record-meta tabular-nums">
+              ${record.odometer ? `<span>${formatNum(record.odometer)} km</span>` : '<span>未填里程</span>'}
+            </div>
+            <div class="record-tags">
+              <span class="tag tag--expense">${meta.label}</span>
+            </div>
           </div>
-          <div class="record-meta tabular-nums">
-            <span>${record.date}</span>
-            ${record.odometer ? `<span>${formatNum(record.odometer)} km</span>` : '<span>未填里程</span>'}
-          </div>
-          <div class="record-tags">
-            <span class="tag tag--expense">${meta.label}</span>
-          </div>
-        </div>
-      </button>
+        </button>
+      </div>
     `;
   }
 
@@ -2345,17 +2373,27 @@
 
     if (exportExcelBtn) {
       exportExcelBtn.addEventListener('click', async () => {
+        if (exportExcelBtn.disabled) return;
+        const originalText = exportExcelBtn.textContent;
+        exportExcelBtn.disabled = true;
+        exportExcelBtn.textContent = '⏳ 正在產生並上傳 Excel...';
+
         try {
           const result = await ExportSync.exportToExcel();
-          if (result.method === 'share') {
-            showToast(`已喚起分享面板：${result.filename}`);
+          if (result.method === 'drive') {
+            showToast(`☁️ 已存入 Google 雲端硬碟：CarLog_Backups/${result.filename}`);
+          } else if (result.method === 'download_fallback') {
+            showToast(`雲端上傳失敗（${result.error}），已改下載本機：${result.filename}`);
           } else if (result.method === 'download') {
-            showToast(`已下載報表：${result.filename}`);
+            const hint = result.reason === 'offline' ? '離線模式' : '未設定 GAS';
+            showToast(`${hint}，已下載本機報表：${result.filename}`);
           }
-          // result.method === 'cancelled' (AbortError) 靜默處理不報錯
         } catch (err) {
           console.error('Excel 匯出失敗：', err);
           showToast(err.message || 'Excel 匯出失敗，請稍後再試');
+        } finally {
+          exportExcelBtn.disabled = false;
+          exportExcelBtn.textContent = originalText;
         }
       });
     }
