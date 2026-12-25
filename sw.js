@@ -1,4 +1,4 @@
-const CACHE_NAME = 'carlog-static-v11';
+const CACHE_NAME = 'carlog-static-v12';
 const NETWORK_TIMEOUT_MS = 2000;
 
 const CORE_ASSETS = [

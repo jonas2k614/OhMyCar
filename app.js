@@ -21,9 +21,11 @@
     '機油',
     '機油芯',
     '放油塞墊片',
+    '輪胎對調',
     '空氣濾網',
     '冷氣濾網',
     '煞車油',
+    '綜合皮帶',
     '變速箱油',
     '水箱精',
     '火星塞',
@@ -36,9 +38,9 @@
   ];
 
   const MAINT_PACKAGES = {
-    small: ['機油', '機油芯', '放油塞墊片'],
-    medium: ['機油', '機油芯', '放油塞墊片', '空氣濾網', '冷氣濾網'],
-    large: ['機油', '機油芯', '放油塞墊片', '空氣濾網', '冷氣濾網', '煞車油', '變速箱油', '火星塞']
+    small: ['機油', '機油芯', '放油塞墊片', '輪胎對調'],
+    medium: ['機油', '機油芯', '放油塞墊片', '輪胎對調', '空氣濾網', '冷氣濾網'],
+    large: ['機油', '機油芯', '放油塞墊片', '輪胎對調', '空氣濾網', '冷氣濾網', '煞車油', '綜合皮帶']
   };
 
   const MAX_MAINT_PHOTOS = 3;
@@ -85,6 +87,7 @@
   let isMaintTotalManual = false;
   let isAiParsing = false;
   let isSyncing = false;
+  let isRemindersExpanded = false;
   let autoSyncTimer = null;
   let currentMaintPhotos = []; // [{ uuid, dataUrl, name, width, height, sizeKB, driveFileId }]
 
@@ -148,15 +151,19 @@
   const maintPhotoCount = document.getElementById('maintPhotoCount');
   const maintNoteInput = document.getElementById('maintNote');
   const maintResetBox = document.getElementById('maintResetBox');
+  const maintResetAutoHint = document.getElementById('maintResetAutoHint');
   const deleteMaintBtn = document.getElementById('deleteMaintBtn');
   const maintAiReviewBanner = document.getElementById('maintAiReviewBanner');
   const aiParseReceiptBtn = document.getElementById('aiParseReceiptBtn');
   const aiParseBtnTitle = document.getElementById('aiParseBtnTitle');
   const aiParseBtnSub = document.getElementById('aiParseBtnSub');
 
-  // 其他開銷與提醒刪除鈕
+  // 其他開銷、提醒刪除鈕與 CX-5 範本控制
   const deleteExpenseBtn = document.getElementById('deleteExpenseBtn');
   const deleteReminderBtn = document.getElementById('deleteReminderBtn');
+  const cx5EngineSelect = document.getElementById('cx5EngineSelect');
+  const cx5ConditionSelect = document.getElementById('cx5ConditionSelect');
+  const applyCx5PresetBtn = document.getElementById('applyCx5PresetBtn');
 
   // =========================================================================
   // 4. 工具函式
@@ -366,6 +373,11 @@
       const isCustom = selectEl.value === '__custom__';
       customEl.hidden = !isCustom;
       if (isCustom) customEl.focus();
+      if (!editingMaintUuid) syncAutoCheckedReminders();
+    });
+
+    customEl.addEventListener('input', () => {
+      if (!editingMaintUuid) syncAutoCheckedReminders();
     });
 
     priceEl.addEventListener('input', syncMaintTotalFromItems);
@@ -376,6 +388,7 @@
         maintItemsList.appendChild(createWorkItemRow({ name: '機油', price: null }));
       }
       syncMaintTotalFromItems();
+      if (!editingMaintUuid) syncAutoCheckedReminders();
     });
 
     return row;
@@ -404,6 +417,61 @@
       }
     });
     return items;
+  }
+
+  function getReminderMatchKeywords(rem) {
+    if (!rem) return [];
+    if (Array.isArray(rem.linkedItems) && rem.linkedItems.length > 0) {
+      return rem.linkedItems.map((k) => String(k || '').trim().toLowerCase()).filter(Boolean);
+    }
+    const cleanTitle = String(rem.title || '')
+      .replace(/（[^）]*）|\([^)]*\)/g, '')
+      .replace(/^(更換|檢查|定期|保養)/g, '')
+      .trim()
+      .toLowerCase();
+    return cleanTitle ? [cleanTitle] : [];
+  }
+
+  function updateMaintResetAutoHint(autoCount) {
+    if (!maintResetAutoHint) return;
+    maintResetAutoHint.textContent = autoCount > 0 ? `已依工項自動勾選 ${autoCount} 項` : '';
+  }
+
+  function syncAutoCheckedReminders({ resetTouched = false } = {}) {
+    const typeVal = maintForm.querySelector('input[name="maintType"]:checked')?.value || 'periodic';
+    const checkboxes = maintForm.querySelectorAll('input[name="resetReminders"]');
+
+    if (typeVal !== 'periodic') {
+      updateMaintResetAutoHint(0);
+      return;
+    }
+
+    const itemNames = collectMaintWorkItems()
+      .map((it) => String(it.name || '').trim().toLowerCase())
+      .filter(Boolean);
+
+    const reminderByUuid = new Map(appState.reminders.map((r) => [r.uuid, r]));
+    let autoCount = 0;
+
+    checkboxes.forEach((cb) => {
+      if (resetTouched) {
+        delete cb.dataset.userTouched;
+      }
+      if (cb.dataset.userTouched === 'true') return;
+
+      const rem = reminderByUuid.get(cb.value);
+      const keywords = getReminderMatchKeywords(rem);
+      const matched =
+        keywords.length > 0 &&
+        itemNames.some((itemName) =>
+          keywords.some((kw) => kw && (itemName.includes(kw) || kw.includes(itemName)))
+        );
+
+      cb.checked = matched;
+      if (matched) autoCount += 1;
+    });
+
+    updateMaintResetAutoHint(autoCount);
   }
 
   function syncMaintTotalFromItems() {
@@ -615,6 +683,7 @@
     if (normalizedItems.length > 0) {
       maintPackageSection.querySelectorAll('.package-btn').forEach((b) => b.classList.remove('is-selected'));
       setMaintWorkItems(normalizedItems);
+      syncAutoCheckedReminders({ resetTouched: true });
     }
 
     // 6. 實付總金額（優先採用 AI 辨識的實付總額以保留折扣，維持工項小計顯示）
@@ -712,6 +781,8 @@
     if (tankInput) tankInput.value = s.tankCapacity || '';
     document.getElementById('settingGasUrl').value = s.gasUrl || '';
     document.getElementById('settingGasToken').value = s.gasToken || '';
+    if (cx5EngineSelect) cx5EngineSelect.value = s.cx5Engine === 'turbo' ? 'turbo' : 'na';
+    if (cx5ConditionSelect) cx5ConditionSelect.value = s.cx5Condition === 'severe' ? 'severe' : 'normal';
 
     let syncTimeDisplay = '尚未同步';
     if (s.lastBackupAt) {
@@ -916,14 +987,27 @@
     document.getElementById('kpiYearMaint').textContent = `保養 $${formatNum(st.yearMaintCost || 0)}`;
     document.getElementById('kpiYearExpense').textContent = `其他 $${formatNum(st.yearExpenseCost || 0)}`;
 
-    // 保養雙軌進度條
+    // 保養雙軌進度條（依緊急度排序，長清單自動收合）
     const reminderContainer = document.getElementById('dashboardReminders');
-    if (appState.evaluatedReminders.length === 0) {
+    const allEvaluated = appState.evaluatedReminders;
+    if (allEvaluated.length === 0) {
       reminderContainer.innerHTML = `<div class="empty-state">尚未啟用任何保養提醒，可至「設定」新增規則</div>`;
     } else {
-      reminderContainer.innerHTML = appState.evaluatedReminders
+      const urgentCount = allEvaluated.filter((r) => r.overallState !== 'ok').length;
+      const defaultVisibleCount = Math.max(3, urgentCount);
+      const hasCollapsed = allEvaluated.length > defaultVisibleCount;
+      const visibleReminders =
+        hasCollapsed && !isRemindersExpanded ? allEvaluated.slice(0, defaultVisibleCount) : allEvaluated;
+      const hiddenCount = allEvaluated.length - defaultVisibleCount;
+
+      const cardsHtml = visibleReminders
         .map((rem) => {
           const tracks = [];
+          const cyclePrefix = rem.isFirstCycle ? '首次' : '';
+          const actionBadge =
+            rem.actionType === 'inspect'
+              ? '<span class="action-pill action-pill--inspect">🔍 檢查</span>'
+              : '<span class="action-pill action-pill--replace">🔧 更換</span>';
 
           if (rem.hasKm) {
             const kmText =
@@ -933,7 +1017,7 @@
             tracks.push(`
               <div class="track-row">
                 <div class="track-meta tabular-nums">
-                  <span>里程週期（每 ${formatNum(rem.intervalKm)} km）</span>
+                  <span>${cyclePrefix}里程週期（每 ${formatNum(rem.effectiveIntervalKm)} km）</span>
                   <strong>${kmText}</strong>
                 </div>
                 <div class="track-bar">
@@ -951,7 +1035,7 @@
             tracks.push(`
               <div class="track-row">
                 <div class="track-meta tabular-nums">
-                  <span>時間週期（每 ${rem.intervalDays} 天）</span>
+                  <span>${cyclePrefix}時間週期（每 ${formatNum(rem.effectiveIntervalDays)} 天）</span>
                   <strong>${dayText}</strong>
                 </div>
                 <div class="track-bar">
@@ -965,19 +1049,37 @@
             tracks.push(`<div class="muted-text">未設定里程或天數週期</div>`);
           }
 
+          const noteHtml = rem.note
+            ? `<p class="reminder-note">${escapeHtml(rem.note)}</p>`
+            : '';
+
           return `
             <article class="reminder-card reminder-card--${rem.overallState}">
               <div class="reminder-top">
-                <span class="reminder-name">${escapeHtml(rem.title)}</span>
+                <div class="reminder-title-group">
+                  <span class="reminder-name">${escapeHtml(rem.title)}</span>
+                  ${actionBadge}
+                </div>
                 <span class="status-badge status-badge--${rem.overallState}">${rem.statusLabel}</span>
               </div>
               <div class="dual-tracks">
                 ${tracks.join('')}
               </div>
+              ${noteHtml}
             </article>
           `;
         })
         .join('');
+
+      const toggleBtnHtml = hasCollapsed
+        ? `<button type="button" class="reminder-expand-btn" id="toggleRemindersExpandBtn">${
+            isRemindersExpanded
+              ? `收合保養進度 ▲`
+              : `展開其餘 ${hiddenCount} 項保養進度（共 ${allEvaluated.length} 項）▼`
+          }</button>`
+        : '';
+
+      reminderContainer.innerHTML = cardsHtml + toggleBtnHtml;
     }
 
     // 最近 3 筆紀錄
@@ -1110,21 +1212,34 @@
     const rulesEl = document.getElementById('settingsReminderRules');
 
     if (appState.reminders.length === 0) {
-      rulesEl.innerHTML = `<div class="empty-state">尚未建立任何提醒規則，點擊右上角「+ 新增規則」</div>`;
+      rulesEl.innerHTML = `<div class="empty-state">尚未建立任何提醒規則，點擊右上角「+ 新增規則」或上方套用 CX-5 範本</div>`;
     } else {
       rulesEl.innerHTML = appState.reminders
         .map((rem) => {
+          const isInspect = rem.actionType === 'inspect';
+          const actionPill = isInspect
+            ? '<span class="action-pill action-pill--inspect">🔍 檢查</span>'
+            : '<span class="action-pill action-pill--replace">🔧 更換</span>';
           const kmPart = rem.intervalKm > 0 ? `每 ${formatNum(rem.intervalKm)} km` : '不限里程';
-          const dayPart = rem.intervalDays > 0 ? `每 ${rem.intervalDays} 天` : '不限天數';
+          const dayPart = rem.intervalDays > 0 ? `每 ${formatNum(rem.intervalDays)} 天` : '不限天數';
+          const firstPart =
+            (rem.firstIntervalKm || 0) > 0 || (rem.firstIntervalDays || 0) > 0
+              ? ` · 首次 ${rem.firstIntervalKm > 0 ? `${formatNum(rem.firstIntervalKm)} km` : ''}${rem.firstIntervalKm > 0 && rem.firstIntervalDays > 0 ? ' / ' : ''}${rem.firstIntervalDays > 0 ? `${formatNum(rem.firstIntervalDays)} 天` : ''}`
+              : '';
+          const noteHtml = rem.note ? `<div class="rule-note">${escapeHtml(rem.note)}</div>` : '';
           const badge = rem.isActive
             ? '<span class="status-badge status-badge--ok">啟用中</span>'
             : '<span class="status-badge status-badge--inactive">已停用</span>';
 
           return `
             <button type="button" class="rule-item" data-reminder-uuid="${rem.uuid}">
-              <div>
-                <div class="rule-title">${escapeHtml(rem.title)}</div>
-                <div class="rule-sub tabular-nums">${kmPart} / ${dayPart} · 上次 ${formatNum(rem.lastDoneOdometer)} km (${rem.lastDoneDate})</div>
+              <div class="rule-body">
+                <div class="rule-title-row">
+                  <span class="rule-title">${escapeHtml(rem.title)}</span>
+                  ${actionPill}
+                </div>
+                <div class="rule-sub tabular-nums">${kmPart} / ${dayPart}${firstPart} · 上次 ${formatNum(rem.lastDoneOdometer)} km (${rem.lastDoneDate})</div>
+                ${noteHtml}
               </div>
               ${badge}
             </button>
@@ -1140,14 +1255,15 @@
       checkboxEl.innerHTML = `<div class="muted-text">目前沒有啟用中的保養提醒規則</div>`;
     } else {
       checkboxEl.innerHTML = activeReminders
-        .map(
-          (rem) => `
+        .map((rem) => {
+          const icon = rem.actionType === 'inspect' ? '🔍' : '🔧';
+          return `
           <label class="checkbox-item">
             <input type="checkbox" name="resetReminders" value="${rem.uuid}" />
-            <span>${escapeHtml(rem.title)}</span>
+            <span>${icon} ${escapeHtml(rem.title)}</span>
           </label>
-        `
-        )
+        `;
+        })
         .join('');
     }
   }
@@ -1658,6 +1774,17 @@
       maintTotalCostInput.value = '';
     }
 
+    // 新增定期保養時依工項自動預勾選對應提醒；編輯歷史紀錄時預設全不勾選避免誤覆蓋
+    maintForm.querySelectorAll('input[name="resetReminders"]').forEach((cb) => {
+      cb.checked = false;
+      delete cb.dataset.userTouched;
+    });
+    if (!record && !isRepair) {
+      syncAutoCheckedReminders({ resetTouched: true });
+    } else {
+      updateMaintResetAutoHint(0);
+    }
+
     // 編輯模式從 photos 表載入縮圖；若跨裝置缺少本地快取則背景延遲下載
     currentMaintPhotos = [];
     maintPhotoInput.value = '';
@@ -1740,13 +1867,22 @@
     document.getElementById('reminderModalTitle').textContent = reminder ? '🔔 編輯保養提醒規則' : '🔔 新增保養提醒規則';
     reminderForm.reset();
 
+    const actionType = reminder && reminder.actionType === 'inspect' ? 'inspect' : 'replace';
+    const actionRadio = reminderForm.querySelector(`input[name="reminderActionType"][value="${actionType}"]`);
+    if (actionRadio) actionRadio.checked = true;
+
     document.getElementById('reminderTitle').value = reminder ? reminder.title : '';
-    document.getElementById('reminderIntervalKm').value = reminder ? reminder.intervalKm : 5000;
+    document.getElementById('reminderIntervalKm').value = reminder ? reminder.intervalKm : 10000;
     document.getElementById('reminderIntervalDays').value = reminder ? reminder.intervalDays : 180;
+    document.getElementById('reminderFirstIntervalKm').value = reminder && reminder.firstIntervalKm ? reminder.firstIntervalKm : '';
+    document.getElementById('reminderFirstIntervalDays').value = reminder && reminder.firstIntervalDays ? reminder.firstIntervalDays : '';
     document.getElementById('reminderLastOdo').value = reminder
       ? reminder.lastDoneOdometer
       : appState.stats.currentOdometer || 0;
     document.getElementById('reminderLastDate').value = reminder ? reminder.lastDoneDate : DB.getTodayISO();
+    document.getElementById('reminderLinkedItems').value =
+      reminder && Array.isArray(reminder.linkedItems) ? reminder.linkedItems.join(', ') : '';
+    document.getElementById('reminderNote').value = reminder ? reminder.note || '' : '';
     document.getElementById('reminderIsActive').checked = reminder ? reminder.isActive : true;
     deleteReminderBtn.hidden = !reminder;
 
@@ -1933,6 +2069,17 @@
     maintDateInput.addEventListener('change', runMaintOdoCheck);
     maintOdometerInput.addEventListener('input', runMaintOdoCheck);
 
+    // 總覽頁保養進度條展開／收合
+    const dashboardRemindersEl = document.getElementById('dashboardReminders');
+    if (dashboardRemindersEl) {
+      dashboardRemindersEl.addEventListener('click', (e) => {
+        const toggleBtn = e.target.closest('#toggleRemindersExpandBtn');
+        if (!toggleBtn) return;
+        isRemindersExpanded = !isRemindersExpanded;
+        renderDashboard();
+      });
+    }
+
     // 保養類型切換
     maintForm.querySelectorAll('input[name="maintType"]').forEach((radio) => {
       radio.addEventListener('change', (e) => {
@@ -1940,9 +2087,24 @@
         maintResetBox.hidden = isRepair;
         if (!editingMaintUuid) {
           document.getElementById('maintModalTitle').textContent = isRepair ? '🛠️ 記故障維修' : '🔧 記定期保養';
+          if (!isRepair) {
+            syncAutoCheckedReminders();
+          } else {
+            updateMaintResetAutoHint(0);
+          }
         }
       });
     });
+
+    // 手動勾選/取消保養提醒時標記為手動模式，避免被自動連動覆蓋
+    const maintReminderCheckboxesEl = document.getElementById('maintReminderCheckboxes');
+    if (maintReminderCheckboxesEl) {
+      maintReminderCheckboxesEl.addEventListener('change', (e) => {
+        if (e.target && e.target.name === 'resetReminders') {
+          e.target.dataset.userTouched = 'true';
+        }
+      });
+    }
 
     // 快捷保養套餐展開
     maintPackageSection.addEventListener('click', (e) => {
@@ -1962,12 +2124,14 @@
       maintPackageSection.querySelectorAll('.package-btn').forEach((b) => b.classList.toggle('is-selected', b === btn));
       isMaintTotalManual = false;
       setMaintWorkItems(presetNames.map((name) => ({ name, price: null })));
+      syncAutoCheckedReminders({ resetTouched: true });
       showToast(`已展開「${btn.querySelector('strong').textContent}」共 ${presetNames.length} 項工項`);
     });
 
     // 新增工項列
     document.getElementById('addMaintItemBtn').addEventListener('click', () => {
       maintItemsList.appendChild(createWorkItemRow({ name: '機油', price: null }));
+      if (!editingMaintUuid) syncAutoCheckedReminders();
     });
 
     // 實付總金額手動微調
@@ -2181,17 +2345,21 @@
         note: maintNoteInput.value
       };
 
-      await DB.saveMaintenanceRecord(payload, currentMaintPhotos, resetUuids);
+      const savedRecord = await DB.saveMaintenanceRecord(payload, currentMaintPhotos, resetUuids);
+      const resetRes = savedRecord._resetResult || { resetCount: resetUuids.length, skippedReminders: [] };
       closeModal(maintModal);
       await refreshApp();
       scheduleAutoSync();
-      showToast(
-        resetUuids.length > 0
-          ? `已儲存紀錄並同步重設 ${resetUuids.length} 項保養提醒`
-          : editingMaintUuid
-            ? '已更新保養/維修紀錄'
-            : '已儲存保養/維修紀錄'
-      );
+
+      if (resetRes.skippedReminders.length > 0 && resetRes.resetCount > 0) {
+        showToast(`已儲存紀錄（重設 ${resetRes.resetCount} 項，略過 ${resetRes.skippedReminders.length} 項較新進度）`);
+      } else if (resetRes.skippedReminders.length > 0) {
+        showToast(`已儲存紀錄（補登里程較舊，已保留 ${resetRes.skippedReminders.length} 項較新提醒進度）`);
+      } else if (resetRes.resetCount > 0) {
+        showToast(`已儲存紀錄並同步重設 ${resetRes.resetCount} 項保養提醒`);
+      } else {
+        showToast(editingMaintUuid ? '已更新保養/維修紀錄' : '已儲存保養/維修紀錄');
+      }
     });
 
     deleteMaintBtn.addEventListener('click', async () => {
@@ -2234,8 +2402,31 @@
       showToast('已刪除開銷紀錄');
     });
 
-    // 4. 保養提醒規則管理（新增 / 編輯 / 停用 / 刪除）
+    // 4. 保養提醒規則管理（新增 / 編輯 / 停用 / 刪除 / 套用 CX-5 範本）
     document.getElementById('addReminderRuleBtn').addEventListener('click', () => openReminderModal());
+
+    if (applyCx5PresetBtn) {
+      applyCx5PresetBtn.addEventListener('click', async () => {
+        const engine = cx5EngineSelect ? cx5EngineSelect.value : 'na';
+        const condition = cx5ConditionSelect ? cx5ConditionSelect.value : 'normal';
+        const engineLabel = engine === 'turbo' ? '2.5T 渦輪' : '2.0 / 2.5 NA';
+        const condLabel = condition === 'severe' ? '嚴苛（5千 km / 3個月）' : '一般（1萬 km / 6個月）';
+
+        if (
+          appState.reminders.length > 0 &&
+          !window.confirm(
+            `確定套用 Mazda CX-5「${engineLabel} · ${condLabel}」保養範本嗎？\n\n將會補齊缺少的原廠週期並更新既有對應項目的週期與備註，但會完整保留您的上次完成里程與日期。`
+          )
+        ) {
+          return;
+        }
+
+        const res = await DB.applyCx5ReminderPreset({ engine, condition });
+        await refreshApp();
+        scheduleAutoSync();
+        showToast(`已套用 CX-5 範本（新增 ${res.addedCount} 項、更新 ${res.updatedCount} 項）`);
+      });
+    }
 
     document.getElementById('settingsReminderRules').addEventListener('click', (e) => {
       const item = e.target.closest('.rule-item[data-reminder-uuid]');
@@ -2246,11 +2437,18 @@
 
     reminderForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const actionType =
+        reminderForm.querySelector('input[name="reminderActionType"]:checked')?.value || 'replace';
       const payload = {
         uuid: editingReminderUuid,
         title: document.getElementById('reminderTitle').value,
+        actionType,
         intervalKm: Number(document.getElementById('reminderIntervalKm').value),
         intervalDays: Number(document.getElementById('reminderIntervalDays').value),
+        firstIntervalKm: Number(document.getElementById('reminderFirstIntervalKm').value) || 0,
+        firstIntervalDays: Number(document.getElementById('reminderFirstIntervalDays').value) || 0,
+        linkedItems: document.getElementById('reminderLinkedItems').value,
+        note: document.getElementById('reminderNote').value,
         lastDoneOdometer: Number(document.getElementById('reminderLastOdo').value),
         lastDoneDate: document.getElementById('reminderLastDate').value,
         isActive: document.getElementById('reminderIsActive').checked

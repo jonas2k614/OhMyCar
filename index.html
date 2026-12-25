@@ -471,6 +471,33 @@
             <h2 class="section-title">保養提醒規則管理</h2>
             <button type="button" class="btn-chip" id="addReminderRuleBtn">+ 新增規則</button>
           </div>
+
+          <div class="preset-panel" id="cx5PresetPanel">
+            <div class="preset-panel-head">
+              <strong>🚗 Mazda CX-5 原廠保養範本</strong>
+              <span class="muted-inline">補齊 9 項原廠週期，保留既有完成里程</span>
+            </div>
+            <div class="preset-controls-grid">
+              <label class="field">
+                <span class="field-label">動力型式</span>
+                <select class="input input--compact" id="cx5EngineSelect">
+                  <option value="na">2.0 / 2.5 NA（火星塞 12 萬）</option>
+                  <option value="turbo">2.5T 渦輪（火星塞 6.4 萬）</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">用車環境</span>
+                <select class="input input--compact" id="cx5ConditionSelect">
+                  <option value="normal">一般（1萬 km / 6個月）</option>
+                  <option value="severe">嚴苛（5千 km / 3個月）</option>
+                </select>
+              </label>
+            </div>
+            <button type="button" class="btn btn--secondary preset-apply-btn" id="applyCx5PresetBtn">
+              📋 套用 CX-5 保養範本（保留進度）
+            </button>
+          </div>
+
           <div class="rule-list" id="settingsReminderRules">
             <!-- Rendered by app.js -->
           </div>
@@ -656,21 +683,21 @@
           </label>
         </div>
 
-        <!-- Quick Maintenance Packages (小保養 / 中保養 / 大保養) -->
+        <!-- Quick Maintenance Packages (1萬小保養 / 2萬中保養 / 4萬大保養) -->
         <div class="package-section" id="maintPackageSection">
-          <div class="field-label">快捷保養套餐（一鍵展開工項）</div>
+          <div class="field-label">快捷保養套餐（一鍵展開工項並連動提醒）</div>
           <div class="package-btn-grid">
             <button type="button" class="package-btn" data-package="small">
-              <strong>小保養</strong>
-              <span>機油・芯・墊片</span>
+              <strong>1萬小保養</strong>
+              <span>機油・芯・輪胎對調</span>
             </button>
             <button type="button" class="package-btn" data-package="medium">
-              <strong>中保養</strong>
+              <strong>2萬中保養</strong>
               <span>含空濾・冷氣濾網</span>
             </button>
             <button type="button" class="package-btn" data-package="large">
-              <strong>大保養</strong>
-              <span>含煞車・變速箱油</span>
+              <strong>4萬大保養</strong>
+              <span>含煞車油・皮帶檢查</span>
             </button>
           </div>
         </div>
@@ -765,15 +792,20 @@
           <span class="field-label">備註或健檢建議（選填）</span>
           <div class="quick-tags-row" id="maintQuickTags">
             <button type="button" class="quick-tag-btn" data-quick-note="電瓶建議更換">+電瓶建議更換</button>
-            <button type="button" class="quick-tag-btn" data-quick-note="胎紋留意">+胎紋留意</button>
+            <button type="button" class="quick-tag-btn" data-quick-note="胎紋低於1.6mm留意">+胎紋低於1.6mm留意</button>
             <button type="button" class="quick-tag-btn" data-quick-note="來令片留意">+來令片留意</button>
+            <button type="button" class="quick-tag-btn" data-quick-note="皮帶龜裂老化留意">+皮帶龜裂老化留意</button>
+            <button type="button" class="quick-tag-btn" data-quick-note="空濾清潔檢查">+空濾清潔檢查</button>
           </div>
           <textarea rows="2" class="input input--textarea" id="maintNote" placeholder="例：技師建議下次檢查後輪來令片"></textarea>
         </div>
 
         <!-- Auto-reset Reminders (visible for periodic) -->
         <div class="reset-reminders-box" id="maintResetBox">
-          <div class="reset-reminders-title">同步重設以下保養提醒：</div>
+          <div class="reset-reminders-head">
+            <div class="reset-reminders-title">同步重設以下保養提醒：</div>
+            <span class="reset-auto-hint" id="maintResetAutoHint"></span>
+          </div>
           <div class="checkbox-list" id="maintReminderCheckboxes">
             <!-- Rendered by app.js -->
           </div>
@@ -856,17 +888,42 @@
       <form class="form-stack modal-body" id="reminderForm">
         <label class="field">
           <span class="field-label">提醒項目名稱</span>
-          <input type="text" class="input" id="reminderTitle" placeholder="例：更換機油與機油芯" required />
+          <input type="text" class="input" id="reminderTitle" placeholder="例：更換機油與機油濾芯" required />
         </label>
+
+        <div class="field">
+          <span class="field-label">項目性質</span>
+          <div class="segmented-control" role="radiogroup" aria-label="提醒項目性質">
+            <label class="segment-option">
+              <input type="radio" name="reminderActionType" value="replace" checked />
+              <span>🔧 更換項目</span>
+            </label>
+            <label class="segment-option">
+              <input type="radio" name="reminderActionType" value="inspect" />
+              <span>🔍 檢查項目</span>
+            </label>
+          </div>
+        </div>
 
         <div class="form-grid-2">
           <label class="field">
             <span class="field-label">里程間隔 km（0 = 不限）</span>
-            <input type="number" inputmode="numeric" min="0" class="input tabular-nums" id="reminderIntervalKm" placeholder="5000" required />
+            <input type="number" inputmode="numeric" min="0" class="input tabular-nums" id="reminderIntervalKm" placeholder="10000" required />
           </label>
           <label class="field">
             <span class="field-label">天數間隔（0 = 不限）</span>
             <input type="number" inputmode="numeric" min="0" class="input tabular-nums" id="reminderIntervalDays" placeholder="180" required />
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span class="field-label">首次里程 km（選填）</span>
+            <input type="number" inputmode="numeric" min="0" class="input tabular-nums" id="reminderFirstIntervalKm" placeholder="0 = 同一般" />
+          </label>
+          <label class="field">
+            <span class="field-label">首次天數（選填）</span>
+            <input type="number" inputmode="numeric" min="0" class="input tabular-nums" id="reminderFirstIntervalDays" placeholder="0 = 同一般" />
           </label>
         </div>
 
@@ -880,6 +937,16 @@
             <input type="date" class="input" id="reminderLastDate" required />
           </label>
         </div>
+
+        <label class="field">
+          <span class="field-label">關聯工項關鍵字（選填，逗號分隔）</span>
+          <input type="text" class="input" id="reminderLinkedItems" placeholder="例：機油, 機油芯（記保養時自動勾選重設）" />
+        </label>
+
+        <label class="field">
+          <span class="field-label">備註與台灣用車提醒（選填）</span>
+          <textarea rows="2" class="input input--textarea" id="reminderNote" placeholder="例：台灣氣候潮濕易吸水變質，務必每 2 年檢測更換"></textarea>
+        </label>
 
         <label class="toggle-card">
           <span class="toggle-text">

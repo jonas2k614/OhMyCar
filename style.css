@@ -2578,3 +2578,159 @@ html[data-theme="light"] body {
   border-color: #00898b;
   box-shadow: 0 0 0 2px rgba(0, 137, 139, 0.22);
 }
+
+/* ==========================================================================
+   CX-5 Maintenance Presets, Action Pills, Notes & Collapsible Reminders
+   ========================================================================== */
+.reminder-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.action-pill--replace {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+
+.action-pill--inspect {
+  background: rgba(167, 139, 250, 0.16);
+  color: #c4b5fd;
+}
+
+.reminder-note {
+  margin: 9px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-subtle);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.reminder-expand-btn {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.reminder-expand-btn:active {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.preset-panel {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.preset-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.preset-controls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.preset-apply-btn {
+  width: 100%;
+}
+
+.rule-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.rule-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rule-note {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.reset-reminders-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.reset-reminders-head .reset-reminders-title {
+  margin-bottom: 0;
+}
+
+.reset-auto-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-primary, #38bdf8);
+}
+
+[data-theme="light"] .action-pill--replace {
+  background: rgba(0, 137, 139, 0.12);
+  color: #0f766e;
+}
+
+[data-theme="light"] .action-pill--inspect {
+  background: rgba(124, 58, 237, 0.1);
+  color: #6d28d9;
+}
+
+[data-theme="light"] .preset-panel {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+[data-theme="light"] .reminder-expand-btn {
+  background: #ffffff;
+  color: #475569;
+}
+
+[data-theme="light"] .reset-auto-hint {
+  color: #00898b;
+}
+
+@media (max-width: 420px) {
+  .preset-controls-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

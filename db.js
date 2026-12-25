@@ -59,11 +59,142 @@
     defaultFuelType: '95',
     tankCapacity: '',
     theme: 'dark',
+    cx5Engine: 'na',
+    cx5Condition: 'normal',
     gasUrl: '',
     gasToken: '',
     lastBackupAt: '',
     pendingSync: false
   };
+
+  function buildCx5ReminderPresets({ engine = 'na', condition = 'normal', today = getTodayISO() } = {}) {
+    const isSevere = condition === 'severe';
+    const isTurbo = engine === 'turbo';
+
+    return [
+      {
+        presetKey: 'engine_oil',
+        title: '更換機油與機油濾芯',
+        actionType: 'replace',
+        intervalKm: isSevere ? 5000 : 10000,
+        intervalDays: isSevere ? 90 : 180,
+        firstIntervalKm: 0,
+        firstIntervalDays: 0,
+        linkedItems: ['機油', '機油芯', '機油濾芯'],
+        note: isSevere
+          ? '嚴苛條件（頻繁短途/市區塞車/多山路）：每 5,000 km 或 3 個月'
+          : '基礎定保每 10,000 km 或 6 個月；嚴苛用車環境建議縮短為 5,000 km / 3 個月',
+        lastDoneOdometer: 0,
+        lastDoneDate: today
+      },
+      {
+        presetKey: 'tire_rotation',
+        title: '輪胎對調與胎壓檢查',
+        actionType: 'inspect',
+        intervalKm: 10000,
+        intervalDays: 0,
+        firstIntervalKm: 0,
+        firstIntervalDays: 0,
+        linkedItems: ['輪胎對調', '輪胎'],
+        note: '確保四輪磨耗均勻，胎紋低於 1.6 mm 須更換',
+        lastDoneOdometer: 0,
+        lastDoneDate: today
+      },
+      {
+        presetKey: 'engine_air_filter',
+        title: '引擎空氣濾清器',
+        actionType: 'replace',
+        intervalKm: 20000,
+        intervalDays: 0,
+        firstIntervalKm: 0,
+        firstIntervalDays: 0,
+        linkedItems: ['空氣濾網', '引擎空氣濾清器', '空濾'],
+        note: '建議每 20,000 ~ 40,000 km 更換；每次定保清潔檢查，視髒污提前更換',
+        lastDoneOdometer: 0,
+        lastDoneDate: today
+      },
+      {
+        presetKey: 'cabin_air_filter',
+        title: '車室冷氣濾網',
+        actionType: 'replace',
+        intervalKm: 20000,
+        intervalDays: 365,
+        firstIntervalKm: 0,
+        firstIntervalDays: 0,
+        linkedItems: ['冷氣濾網', '車室冷氣濾網'],
+        note: '每 20,000 km 或 1 年；視冷氣異味或風量狀況提前更換',
+        lastDoneOdometer: 0,
+        lastDoneDate: today
+      },
+      {
+        presetKey: 'brake_fluid',
+        title: '煞車油',
+        actionType: 'replace',
+        intervalKm: 40000,
+        intervalDays: 730,
+        firstIntervalKm: 0,
+        firstIntervalDays: 0,
+        linkedItems: ['煞車油'],
+        note: '台灣氣候潮濕易吸水變質，務必每 2 年檢測更換',
+        lastDoneOdometer: 0,
+        lastDoneDate: today
+      },
+      {
+        presetKey: 'drive_belt',
+        title: '綜合皮帶（傳動皮帶）',
+        actionType: 'inspect',
+        intervalKm: 40000,
+        intervalDays: 0,
+        firstIntervalKm: 0,
+        firstIntervalDays: 0,
+        linkedItems: ['綜合皮帶', '傳動皮帶', '皮帶'],
+        note: '每 40,000 ~ 60,000 km 定期檢查，發現龜裂、老化或異音時更換',
+        lastDoneOdometer: 0,
+        lastDoneDate: today
+      },
+      {
+        presetKey: 'spark_plugs',
+        title: isTurbo ? '火星塞（2.5T 渦輪）' : '火星塞（2.0 / 2.5 NA）',
+        actionType: 'replace',
+        intervalKm: isTurbo ? 64000 : 120000,
+        intervalDays: 0,
+        firstIntervalKm: 0,
+        firstIntervalDays: 0,
+        linkedItems: ['火星塞'],
+        note: isTurbo
+          ? '渦輪車型點火負荷較高，建議每 64,000 km 更換'
+          : '自然進氣車型建議每 120,000 km 更換',
+        lastDoneOdometer: 0,
+        lastDoneDate: today
+      },
+      {
+        presetKey: 'coolant_fl22',
+        title: '引擎冷卻水（FL-22）',
+        actionType: 'replace',
+        intervalKm: 100000,
+        intervalDays: 1825,
+        firstIntervalKm: 200000,
+        firstIntervalDays: 3650,
+        linkedItems: ['水箱精', '冷卻水', 'FL-22'],
+        note: '首次 200,000 km / 10 年，之後每 100,000 km 或 5 年更換一次',
+        lastDoneOdometer: 0,
+        lastDoneDate: today
+      },
+      {
+        presetKey: 'atf_fz',
+        title: '自排變速箱油（ATF-FZ）',
+        actionType: 'replace',
+        intervalKm: 60000,
+        intervalDays: 0,
+        firstIntervalKm: 0,
+        firstIntervalDays: 0,
+        linkedItems: ['變速箱油', 'ATF'],
+        note: '手冊列為免定期更換；台灣用車環境建議每 60,000 ~ 80,000 km 預防性更換',
+        lastDoneOdometer: 0,
+        lastDoneDate: today
+      }
+    ];
+  }
 
   async function setSetting(key, value) {
     await db.settings.put({
@@ -123,47 +254,30 @@
       }));
       await db.settings.bulkPut(settingEntries);
 
-      // 僅建立 3 條範例保養提醒；三張紀錄表保持完全空白
+      // 首次初始化建立 Mazda CX-5 原廠保養提醒（預設 NA / 一般條件）；三張紀錄表保持空白
       const existingReminders = await db.reminders.count();
       if (existingReminders === 0) {
-        await db.reminders.bulkAdd([
-          {
+        const presets = buildCx5ReminderPresets({ engine: 'na', condition: 'normal', today });
+        await db.reminders.bulkAdd(
+          presets.map((p, idx) => ({
             uuid: generateUUID(),
             vehicleId: DEFAULT_VEHICLE_ID,
-            title: '更換機油與機油芯',
-            intervalKm: 5000,
-            intervalDays: 180,
-            lastDoneOdometer: 0,
-            lastDoneDate: today,
+            presetKey: p.presetKey,
+            title: p.title,
+            actionType: p.actionType,
+            intervalKm: p.intervalKm,
+            intervalDays: p.intervalDays,
+            firstIntervalKm: p.firstIntervalKm,
+            firstIntervalDays: p.firstIntervalDays,
+            linkedItems: p.linkedItems,
+            note: p.note,
+            lastDoneOdometer: p.lastDoneOdometer,
+            lastDoneDate: p.lastDoneDate,
             isActive: true,
-            updatedAt: now,
+            updatedAt: now + idx,
             isDeleted: false
-          },
-          {
-            uuid: generateUUID(),
-            vehicleId: DEFAULT_VEHICLE_ID,
-            title: '輪胎對調',
-            intervalKm: 10000,
-            intervalDays: 365,
-            lastDoneOdometer: 0,
-            lastDoneDate: today,
-            isActive: true,
-            updatedAt: now,
-            isDeleted: false
-          },
-          {
-            uuid: generateUUID(),
-            vehicleId: DEFAULT_VEHICLE_ID,
-            title: '更換冷氣濾網',
-            intervalKm: 10000,
-            intervalDays: 365,
-            lastDoneOdometer: 0,
-            lastDoneDate: today,
-            isActive: true,
-            updatedAt: now,
-            isDeleted: false
-          }
-        ]);
+          }))
+        );
       }
     });
 
@@ -311,21 +425,30 @@
       }
 
       // 若勾選同步重設保養提醒，更新 lastDoneOdometer / lastDoneDate / updatedAt
+      // 補登防呆：若該提醒已有更新的完成里程（lastDoneOdometer > record.odometer），則略過不覆蓋
+      const resetResult = { resetCount: 0, skippedReminders: [] };
       if (record.type === 'periodic' && Array.isArray(resetReminderUuids) && resetReminderUuids.length > 0) {
         for (const remUuid of resetReminderUuids) {
           const rem = await db.reminders.get(remUuid);
           if (rem && !rem.isDeleted) {
+            const prevOdo = Number(rem.lastDoneOdometer) || 0;
+            if (prevOdo > 0 && record.odometer < prevOdo) {
+              resetResult.skippedReminders.push(rem.title || '未命名提醒');
+              continue;
+            }
             await db.reminders.put({
               ...rem,
               lastDoneOdometer: record.odometer,
               lastDoneDate: record.date,
               updatedAt: now
             });
+            resetResult.resetCount += 1;
           }
         }
       }
 
       await markPendingSync();
+      record._resetResult = resetResult;
     });
 
     return record;
@@ -408,14 +531,36 @@
   // =========================================================================
   // CRUD：保養提醒規則（reminders）
   // =========================================================================
+  function normalizeLinkedItems(raw) {
+    if (Array.isArray(raw)) {
+      return raw.map((s) => String(s || '').trim()).filter(Boolean);
+    }
+    if (typeof raw === 'string') {
+      return raw
+        .split(/[、,，]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    return [];
+  }
+
   async function saveReminder(payload) {
     const now = Date.now();
+    const existing = payload.uuid ? await db.reminders.get(payload.uuid) : null;
+    const actionType = payload.actionType === 'inspect' ? 'inspect' : 'replace';
+
     const reminder = {
       uuid: payload.uuid || generateUUID(),
       vehicleId: payload.vehicleId || DEFAULT_VEHICLE_ID,
+      presetKey: payload.presetKey !== undefined ? String(payload.presetKey || '') : (existing?.presetKey || ''),
       title: (payload.title || '').trim(),
+      actionType,
       intervalKm: Math.max(0, Number(payload.intervalKm) || 0),
       intervalDays: Math.max(0, Number(payload.intervalDays) || 0),
+      firstIntervalKm: Math.max(0, Number(payload.firstIntervalKm) || 0),
+      firstIntervalDays: Math.max(0, Number(payload.firstIntervalDays) || 0),
+      linkedItems: normalizeLinkedItems(payload.linkedItems),
+      note: (payload.note || '').trim(),
       lastDoneOdometer: Math.max(0, Number(payload.lastDoneOdometer) || 0),
       lastDoneDate: payload.lastDoneDate || getTodayISO(),
       isActive: payload.isActive !== undefined ? Boolean(payload.isActive) : true,
@@ -429,6 +574,99 @@
     });
 
     return reminder;
+  }
+
+  function matchLegacyReminderToPresetKey(rem) {
+    if (!rem) return null;
+    if (rem.presetKey) return rem.presetKey;
+    const t = String(rem.title || '').toLowerCase();
+    if (t.includes('機油')) return 'engine_oil';
+    if (t.includes('輪胎對調') || t.includes('胎壓')) return 'tire_rotation';
+    if (t.includes('冷氣濾網') || t.includes('車室')) return 'cabin_air_filter';
+    if (t.includes('空氣濾') || t.includes('空濾')) return 'engine_air_filter';
+    if (t.includes('煞車油')) return 'brake_fluid';
+    if (t.includes('皮帶')) return 'drive_belt';
+    if (t.includes('火星塞')) return 'spark_plugs';
+    if (t.includes('冷卻水') || t.includes('水箱精') || t.includes('fl-22')) return 'coolant_fl22';
+    if (t.includes('變速箱油') || t.includes('atf')) return 'atf_fz';
+    return null;
+  }
+
+  async function applyCx5ReminderPreset({ engine = 'na', condition = 'normal' } = {}) {
+    const now = Date.now();
+    const today = getTodayISO();
+    const presets = buildCx5ReminderPresets({ engine, condition, today });
+    let addedCount = 0;
+    let updatedCount = 0;
+
+    await db.transaction('rw', db.reminders, db.settings, async () => {
+      const existingAll = (await db.reminders.toArray()).filter((r) => !r.isDeleted);
+      const existingByKey = new Map();
+      existingAll.forEach((rem) => {
+        const key = matchLegacyReminderToPresetKey(rem);
+        if (key && !existingByKey.has(key)) {
+          existingByKey.set(key, rem);
+        }
+      });
+
+      const toPut = [];
+      presets.forEach((p, idx) => {
+        const matched = existingByKey.get(p.presetKey);
+        if (matched) {
+          toPut.push({
+            ...matched,
+            presetKey: p.presetKey,
+            title: p.title,
+            actionType: p.actionType,
+            intervalKm: p.intervalKm,
+            intervalDays: p.intervalDays,
+            firstIntervalKm: p.firstIntervalKm,
+            firstIntervalDays: p.firstIntervalDays,
+            linkedItems: p.linkedItems,
+            note: p.note,
+            updatedAt: now + idx,
+            isDeleted: false
+          });
+          updatedCount += 1;
+        } else {
+          toPut.push({
+            uuid: generateUUID(),
+            vehicleId: DEFAULT_VEHICLE_ID,
+            presetKey: p.presetKey,
+            title: p.title,
+            actionType: p.actionType,
+            intervalKm: p.intervalKm,
+            intervalDays: p.intervalDays,
+            firstIntervalKm: p.firstIntervalKm,
+            firstIntervalDays: p.firstIntervalDays,
+            linkedItems: p.linkedItems,
+            note: p.note,
+            lastDoneOdometer: 0,
+            lastDoneDate: today,
+            isActive: true,
+            updatedAt: now + idx,
+            isDeleted: false
+          });
+          addedCount += 1;
+        }
+      });
+
+      if (toPut.length > 0) {
+        await db.reminders.bulkPut(toPut);
+      }
+
+      await db.settings.bulkPut([
+        { key: 'cx5Engine', value: engine === 'turbo' ? 'turbo' : 'na', updatedAt: now },
+        { key: 'cx5Condition', value: condition === 'severe' ? 'severe' : 'normal', updatedAt: now },
+        { key: 'pendingSync', value: true, updatedAt: now }
+      ]);
+    });
+
+    return {
+      addedCount,
+      updatedCount,
+      totalPresetCount: presets.length
+    };
   }
 
   async function softDeleteReminder(uuid) {
@@ -629,32 +867,50 @@
   }
 
   // =========================================================================
-  // 核心演算法 3：雙軌保養提醒進度計算（支援 intervalKm / intervalDays 為 0 不限）
+  // 核心演算法 3：雙軌保養提醒進度計算（支援首次週期、動態預警門檻、緊急度排序）
   // =========================================================================
   function evaluateReminders(reminders, currentOdometer, todayISO = getTodayISO()) {
+    const stateRank = { danger: 0, warn: 1, ok: 2 };
+
     return reminders
       .filter((r) => !r.isDeleted && r.isActive)
       .map((rem) => {
-        const hasKm = rem.intervalKm > 0;
-        const hasDays = rem.intervalDays > 0;
+        const lastOdo = Number(rem.lastDoneOdometer) || 0;
+        const firstKm = Math.max(0, Number(rem.firstIntervalKm) || 0);
+        const firstDays = Math.max(0, Number(rem.firstIntervalDays) || 0);
+        const isFirstCycle = lastOdo === 0 && (firstKm > 0 || firstDays > 0);
 
-        const usedKm = hasKm ? Math.max(0, currentOdometer - (rem.lastDoneOdometer || 0)) : 0;
-        const remainingKm = hasKm ? (rem.lastDoneOdometer || 0) + rem.intervalKm - currentOdometer : null;
+        const effectiveIntervalKm = isFirstCycle && firstKm > 0 ? firstKm : Math.max(0, Number(rem.intervalKm) || 0);
+        const effectiveIntervalDays = isFirstCycle && firstDays > 0 ? firstDays : Math.max(0, Number(rem.intervalDays) || 0);
+
+        const hasKm = effectiveIntervalKm > 0;
+        const hasDays = effectiveIntervalDays > 0;
+
+        const usedKm = hasKm ? Math.max(0, currentOdometer - lastOdo) : 0;
+        const remainingKm = hasKm ? lastOdo + effectiveIntervalKm - currentOdometer : null;
         const kmPercent = hasKm
-          ? Math.max(0, Math.min(100, Math.round((usedKm / rem.intervalKm) * 100)))
+          ? Math.max(0, Math.min(100, Math.round((usedKm / effectiveIntervalKm) * 100)))
           : null;
 
         const usedDays = hasDays ? Math.max(0, diffDaysISO(rem.lastDoneDate, todayISO)) : 0;
-        const remainingDays = hasDays ? rem.intervalDays - usedDays : null;
+        const remainingDays = hasDays ? effectiveIntervalDays - usedDays : null;
         const daysPercent = hasDays
-          ? Math.max(0, Math.min(100, Math.round((usedDays / rem.intervalDays) * 100)))
+          ? Math.max(0, Math.min(100, Math.round((usedDays / effectiveIntervalDays) * 100)))
           : null;
+
+        // 動態預警門檻：短週期維持 500 km / 14 天，長週期依比例提前提醒（上限 2,000 km / 30 天）
+        const warnKmThreshold = hasKm
+          ? Math.min(2000, Math.max(500, Math.round(effectiveIntervalKm * 0.1)))
+          : 0;
+        const warnDaysThreshold = hasDays
+          ? Math.min(30, Math.max(14, Math.round(effectiveIntervalDays * 0.08)))
+          : 0;
 
         const kmState = !hasKm
           ? 'ok'
           : remainingKm <= 0
             ? 'danger'
-            : remainingKm <= 500
+            : remainingKm <= warnKmThreshold
               ? 'warn'
               : 'ok';
 
@@ -662,7 +918,7 @@
           ? 'ok'
           : remainingDays <= 0
             ? 'danger'
-            : remainingDays <= 14
+            : remainingDays <= warnDaysThreshold
               ? 'warn'
               : 'ok';
 
@@ -676,8 +932,18 @@
           statusLabel = '即將到期';
         }
 
+        const maxPercent = Math.max(kmPercent ?? -1, daysPercent ?? -1);
+
         return {
           ...rem,
+          actionType: rem.actionType === 'inspect' ? 'inspect' : 'replace',
+          note: rem.note || '',
+          linkedItems: Array.isArray(rem.linkedItems) ? rem.linkedItems : [],
+          isFirstCycle,
+          effectiveIntervalKm,
+          effectiveIntervalDays,
+          warnKmThreshold,
+          warnDaysThreshold,
           hasKm,
           hasDays,
           remainingKm,
@@ -686,9 +952,19 @@
           remainingDays,
           daysPercent,
           daysState,
+          maxPercent,
           overallState,
           statusLabel
         };
+      })
+      .sort((a, b) => {
+        const rankDiff = (stateRank[a.overallState] ?? 2) - (stateRank[b.overallState] ?? 2);
+        if (rankDiff !== 0) return rankDiff;
+        if (b.maxPercent !== a.maxPercent) return b.maxPercent - a.maxPercent;
+        const remKmA = a.remainingKm !== null ? a.remainingKm : Number.POSITIVE_INFINITY;
+        const remKmB = b.remainingKm !== null ? b.remainingKm : Number.POSITIVE_INFINITY;
+        if (remKmA !== remKmB) return remKmA - remKmB;
+        return (a.updatedAt || 0) - (b.updatedAt || 0);
       });
   }
 
@@ -1073,6 +1349,8 @@
     softDeleteExpenseRecord,
     saveReminder,
     softDeleteReminder,
+    buildCx5ReminderPresets,
+    applyCx5ReminderPreset,
     calculateFuelEfficiency,
     getMaxOdometerInfo,
     computeDashboardStats,
